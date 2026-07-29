@@ -1,4 +1,6 @@
+import com.github.tuchg.nonasciicodecompletionhelper.spelling.展开辅助码
 import com.github.tuchg.nonasciicodecompletionhelper.utils.匹配拼音格
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,6 +38,19 @@ class PinyinLatticeTests {
         no("中文", "zx")      // 无关字母
         no("中文", "zhowen")  // 半个读音只允许在末段
         no("调度器", "dqd")   // 隔字乱序
+    }
+
+    @Test
+    fun `双拼辅助码展开`() {
+        val 双拼 = mapOf('格' to arrayOf("ge", "gemk"), '文' to arrayOf("wf", "wfwx"), '件' to arrayOf("jm", "jmrn"))
+        val 双拼读音 = { c: Char -> 双拼[c] }
+        assertTrue(匹配拼音格("格文件", "gewfjm", 双拼读音))       // 纯双拼
+        assertTrue(匹配拼音格("格文件", "gemkwfwxjmrn", 双拼读音)) // 双拼+辅助码
+        assertTrue(匹配拼音格("格文件", "gwj", 双拼读音))          // 首字母
+        assertFalse(匹配拼音格("格文件", "gewfjx", 双拼读音))
+        assertEquals(listOf("ge", "gemk"), 展开辅助码("ge[mk"))
+        assertEquals(listOf("vi"), 展开辅助码("vi[["))
+        assertEquals(listOf("yi"), 展开辅助码("yi"))
     }
 
     @Test
