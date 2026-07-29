@@ -19,18 +19,12 @@ import pansong291.simplepinyin.Pinyin
 // 需特殊处理的语言
 private val languages = arrayOf("Go", "Kotlin")
 
-// 补全项去重 Set结构
-private val itemSet = hashSetOf<String>()
-
 open class ChineseCompletionContributor() : CompletionContributor() {
     private val pluginSettingsState = PluginSettingsState.instance
 
-    override fun beforeCompletion(context: CompletionInitializationContext) {
-        super.beforeCompletion(context)
-        itemSet.clear()
-    }
-
     override fun fillCompletionVariants(parameters: CompletionParameters, result: CompletionResultSet) {
+        // 补全项去重（线程安全修复：改为本次补全的局部状态，原为全局共享可变 Set）
+        val itemSet = hashSetOf<String>()
         // 手工过滤没必要执行的贡献器流程
         if (languages.contains(parameters.originalFile.fileType.name) && this.javaClass.simpleName == "ChineseCompletionContributor") {
             return

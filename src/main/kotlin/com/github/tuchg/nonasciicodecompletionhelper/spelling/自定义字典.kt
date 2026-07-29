@@ -22,6 +22,8 @@ fun convertRIMEDict(yamlPath: String = "") {
             lastDict[key] = arrayListOf(row[1])
         }
     }
+    // 码表已变化，旧拼写缓存作废
+    清空拼写缓存()
 }
 
 fun 自定义拼写(dict: MutableMap<String, ArrayList<String>>, c: String, caseType: CaseType): Array<String> =
