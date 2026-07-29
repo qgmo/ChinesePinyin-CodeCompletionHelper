@@ -24,7 +24,10 @@ var state: PluginSettingsState? = null
 private val 拼写缓存 = ConcurrentHashMap<String, Array<String>>()
 private const val 缓存上限 = 20000
 
-fun 清空拼写缓存() = 拼写缓存.clear()
+fun 清空拼写缓存() {
+    拼写缓存.clear()
+    读音缓存.clear()
+}
 
 fun spellings(text: String, caseType: CaseType): Array<String> {
     if (state == null) {
@@ -48,5 +51,27 @@ fun spellings(text: String, caseType: CaseType): Array<String> {
         拼写缓存.clear()
     }
     拼写缓存[key] = result
+    return result
+}
+
+/**
+ * 单字读音表（供拼音格匹配使用），随输入模式切换取值，按字符缓存。
+ * 非中文字符返回 null；空数组作为"非中文"的缓存哨兵。
+ */
+private val 读音缓存 = ConcurrentHashMap<Int, Array<String>>()
+
+fun 单字读音(c: Char): Array<String>? {
+    if (state == null) {
+        state = PluginSettingsState.instance
+    }
+    val pattern = state!!.inputPattern
+    val key = (pattern.ordinal shl 16) or c.code
+    读音缓存[key]?.let { return it.ifEmpty { null } }
+
+    val result: Array<String>? = when (pattern) {
+        PatternType.全拼 -> Pinyin.getPinyin(c, Pinyin.LOW_CASE)
+        else -> if (Pinyin.hasChinese(c.toString())) 自定义拼写(state!!.dict, c.toString(), CaseType.LOW_CASE) else null
+    }
+    读音缓存[key] = result ?: emptyArray()
     return result
 }

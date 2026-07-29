@@ -1,8 +1,7 @@
 package com.github.tuchg.nonasciicodecompletionhelper.completion
 
-import com.github.tuchg.nonasciicodecompletionhelper.spelling.CaseType
-import com.github.tuchg.nonasciicodecompletionhelper.spelling.spellings
-import com.github.tuchg.nonasciicodecompletionhelper.utils.countContainsSomeChar
+import com.github.tuchg.nonasciicodecompletionhelper.spelling.单字读音
+import com.github.tuchg.nonasciicodecompletionhelper.utils.匹配拼音格
 import com.intellij.codeInsight.completion.PlainPrefixMatcher
 import com.intellij.codeInsight.completion.PrefixMatcher
 import pansong291.simplepinyin.Pinyin
@@ -21,11 +20,8 @@ class ChinesePrefixMatcher(prefixMatcher: PrefixMatcher) : PlainPrefixMatcher(pr
             return true
         }
         if (Pinyin.hasChinese(name)) {
-            for (s in spellings(name, CaseType.LOW_CASE)) {
-                if (countContainsSomeChar(s, prefix) >= prefix.length) {
-                    return true
-                }
-            }
+            // 拼音格匹配（精度修复）：顺序、连续的读音路径匹配，取代字符袋计数
+            return 匹配拼音格(name, prefix, ::单字读音)
         }
         return false
     }
