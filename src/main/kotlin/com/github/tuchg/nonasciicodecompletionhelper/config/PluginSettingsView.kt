@@ -26,14 +26,16 @@ class PluginSettingsView {
 
                         val 自定义 = 选项.last()
 
-                        textFieldWithBrowseButton(
+                        val 字典框 = textFieldWithBrowseButton(
                             fileChooserDescriptor = FileChooserDescriptorFactory
                                 .createSingleFileDescriptor("yaml")
                         )
                             .bindText(配置::自定义字典位置)
                             .visibleIf(自定义.selected)
 
-                        button("重载字典") { 刷新自定义字典() }
+                        // 直接读输入框当前文本：bindText 到 Apply 才回写模型，
+                        // 原实现经模型取值，路径未变时重载的是旧字典
+                        button("重载字典") { convertRIMEDict(字典框.component.text) }
                             .visibleIf(自定义.selected)
 
                     }.rowComment(
@@ -82,10 +84,6 @@ class PluginSettingsView {
                 }
             }
         }
-    }
-
-    private fun 刷新自定义字典() {
-        convertRIMEDict(配置.自定义字典位置)
     }
 
 }
