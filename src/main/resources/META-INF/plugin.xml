@@ -17,6 +17,11 @@
         <completion.contributor language="any"
                                 order="first"
                                 implementationClass="com.github.tuchg.nonasciicodecompletionhelper.completion.contributors.ChineseCompletionContributor"/>
+        <!-- Lean 4：语言服务器不会为拼音返回中文名，需自行收集；须先于 LSP4IJ -->
+        <completion.contributor id="LeanChineseCompletion"
+                                language="any"
+                                order="first, before LSPCompletionContributor"
+                                implementationClass="com.github.tuchg.nonasciicodecompletionhelper.completion.contributors.LeanChineseCompletionContributor"/>
         <postStartupActivity
                 implementation="com.github.tuchg.nonasciicodecompletionhelper.config.StartupActivity"/>
 
