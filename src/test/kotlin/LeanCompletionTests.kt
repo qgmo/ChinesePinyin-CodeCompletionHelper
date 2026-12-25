@@ -1,4 +1,5 @@
 import com.github.tuchg.nonasciicodecompletionhelper.utils.提取Lean中文名
+import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 
 class LeanCompletionTests : BasePlatformTestCase() {
@@ -55,6 +56,14 @@ class LeanCompletionTests : BasePlatformTestCase() {
         assertNotNull(myFixture.lookup)
         myFixture.type("uchaweizheng")
         assertEquals(listOf("«误差为正»"), myFixture.lookupElementStrings?.filter { it.startsWith("«") })
+    }
+
+    fun `test 拼音只显示一次`() {
+        myFixture.configureByText("A.lean", "theorem «误差为负» : 1 = 1 := rfl\n${源码}wc<caret>")
+        val 项 = myFixture.completeBasic().first { it.lookupString == "«误差为正»" }
+        val 显示 = LookupElementPresentation.renderElement(项)
+        val 全文 = 显示.itemText + (显示.tailText ?: "")
+        assertEquals(全文, 1, 全文.count { it == '【' })
     }
 
     fun `test 注释里的名字不算`() {

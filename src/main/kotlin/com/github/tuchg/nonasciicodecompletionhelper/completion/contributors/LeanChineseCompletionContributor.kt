@@ -1,8 +1,6 @@
 package com.github.tuchg.nonasciicodecompletionhelper.completion.contributors
 
 import com.github.tuchg.nonasciicodecompletionhelper.completion.ChinesePrefixMatcher
-import com.github.tuchg.nonasciicodecompletionhelper.spelling.CaseType
-import com.github.tuchg.nonasciicodecompletionhelper.spelling.spellings
 import com.github.tuchg.nonasciicodecompletionhelper.utils.Lean中文名
 import com.github.tuchg.nonasciicodecompletionhelper.utils.提取Lean中文名
 import com.github.tuchg.nonasciicodecompletionhelper.utils.提取Lean本地导入
@@ -56,10 +54,8 @@ class LeanChineseCompletionContributor : CompletionContributor() {
                 左边已有引号 -> "${名.文本}»"
                 else -> "«${名.文本}»"
             }
-            val 拼音 = spellings(名.文本, CaseType.FIRST_UP_CASE).firstOrNull() ?: ""
+            // 拼音由 ChineseCompletionContributor 统一附加，这里不重复显示
             val 元素 = LookupElementBuilder.create(插入文本)
-                .withPresentableText(名.文本)
-                .withTailText("【$拼音】", true)
                 .withTypeText(if (名.要加引号) "Lean" else "Lean 关键词")
             resultSet.addElement(PrioritizedLookupElement.withPriority(元素, 1000.0))
         }
