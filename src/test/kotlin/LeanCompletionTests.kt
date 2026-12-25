@@ -46,6 +46,17 @@ class LeanCompletionTests : BasePlatformTestCase() {
         assertTrue(名.toString(), 名.none { it.startsWith("«") })
     }
 
+    fun `test 弹窗打开后逐字输入继续过滤`() {
+        myFixture.configureByText("A.lean", "${源码}w<caret>")
+        myFixture.completeBasic()
+        // 只剩一个候选时 IDE 会直接上屏，所以再造一个同首字母的名字
+        myFixture.configureByText("C.lean", "theorem «误差为负» : 1 = 1 := rfl\n${源码}w<caret>")
+        myFixture.completeBasic()
+        assertNotNull(myFixture.lookup)
+        myFixture.type("uchaweizheng")
+        assertEquals(listOf("«误差为正»"), myFixture.lookupElementStrings?.filter { it.startsWith("«") })
+    }
+
     fun `test 注释里的名字不算`() {
         val 名 = 提取Lean中文名("/-- 见 «说明» -/\n-- «旧名»\ndef «新名» := 1\nnotation a \" 收敛到 \" A => c a A\ndef s := \"你好\"").map { it.文本 }
         assertEquals(listOf("新名", "收敛到"), 名)

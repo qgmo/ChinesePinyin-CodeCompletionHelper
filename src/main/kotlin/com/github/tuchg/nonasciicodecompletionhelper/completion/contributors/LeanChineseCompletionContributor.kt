@@ -63,8 +63,9 @@ class LeanChineseCompletionContributor : CompletionContributor() {
                 .withTypeText(if (名.要加引号) "Lean" else "Lean 关键词")
             resultSet.addElement(PrioritizedLookupElement.withPriority(元素, 1000.0))
         }
-        // 前缀每变一次就重新收集，否则首字母没有匹配时后续输入不会再触发
-        resultSet.restartCompletionOnAnyPrefixChange()
+        // 前缀变长只会让候选变少，IDE 自己过滤即可。
+        // 不要用 restartCompletionOnAnyPrefixChange：那会让每次按键都重新查询 Lean 语言服务器（一次可返回数千条）
+        resultSet.restartCompletionWhenNothingMatches()
     }
 
     private fun 是名字字符(c: Char) = Character.isLetterOrDigit(c) || c == '_' || c == '\''
