@@ -2,8 +2,11 @@ package com.github.tuchg.nonasciicodecompletionhelper.completion.contributors
 
 import com.github.tuchg.nonasciicodecompletionhelper.completion.ChinesePrefixMatcher
 import com.github.tuchg.nonasciicodecompletionhelper.utils.Lean中文名
+import com.github.tuchg.nonasciicodecompletionhelper.utils.Lean工具链
+import com.github.tuchg.nonasciicodecompletionhelper.utils.可以裸写
 import com.github.tuchg.nonasciicodecompletionhelper.utils.提取Lean中文名
 import com.github.tuchg.nonasciicodecompletionhelper.utils.提取Lean本地导入
+import com.github.tuchg.nonasciicodecompletionhelper.utils.提取Lean裸写名
 import com.intellij.codeInsight.completion.CompletionContributor
 import com.intellij.codeInsight.completion.CompletionParameters
 import com.intellij.codeInsight.completion.CompletionResultSet
@@ -22,10 +25,12 @@ import java.util.concurrent.ConcurrentHashMap
  * Lean 语言服务器会先按已输入的字母过滤候选，输入拼音时根本不会返回中文名，
  * 所以这里直接从源码里收集：当前文件，以及它（递归）导入的本项目文件。
  * Mathlib 等依赖不在项目根目录下，自然不会被扫描。
+ *
+ * 官方 Lean 的中文名必须写成 «名字»；若项目的工具链允许汉字直接作标识符，则不加引号。
  */
 class LeanChineseCompletionContributor : CompletionContributor() {
 
-    private class 缓存项(val 时间戳: Long, val 名字: Set<Lean中文名>, val 导入: List<String>)
+    private class 缓存项(val 时间戳: Long, val 名字: Set<Lean中文名>, val 裸写名: Set<String>, val 导入: List<String>)
 
     private val 缓存 = ConcurrentHashMap<String, 缓存项>()
 
@@ -44,19 +49,27 @@ class LeanChineseCompletionContributor : CompletionContributor() {
         val 右边已有引号 = offset < text.length && text[offset] == '»'
 
         val resultSet = result.withPrefixMatcher(ChinesePrefixMatcher(PlainPrefixMatcher(prefix)))
-        for (名 in 收集(file, text)) {
+        val 根目录 = 找项目根目录(file)
+        val 允许裸写 = 根目录?.findChild("lean-toolchain")?.let { Lean工具链.允许裸写汉字(VfsUtilCore.loadText(it)) } ?: false
+        // 正在输入的半截词不算名字
+        val 其余文本 = text.subSequence(0, start).toString() + " " + text.subSequence(offset, text.length)
+        val 全部 = 收集(file, 其余文本, 根目录, 允许裸写)
+        val 登记的词 = 全部.filterNot { it.是标识符 }.mapTo(hashSetOf()) { it.文本 }
+        for (名 in 全部) {
             ProgressManager.checkCanceled()
             // 引号里只能是标识符；引号外两者都可以
-            if (左边已有引号 && !名.要加引号) continue
+            if (左边已有引号 && !名.是标识符) continue
             val 插入文本 = when {
-                !名.要加引号 -> 名.文本
+                !名.是标识符 -> 名.文本
+                // 与登记的词同名时，不加引号会被当成那个词
+                允许裸写 && !左边已有引号 && 名.文本 !in 登记的词 && 可以裸写(名.文本) -> 名.文本
                 左边已有引号 && 右边已有引号 -> 名.文本
                 左边已有引号 -> "${名.文本}»"
                 else -> "«${名.文本}»"
             }
             // 拼音由 ChineseCompletionContributor 统一附加，这里不重复显示
             val 元素 = LookupElementBuilder.create(插入文本)
-                .withTypeText(if (名.要加引号) "Lean" else "Lean 关键词")
+                .withTypeText(if (名.是标识符) "Lean" else "Lean 关键词")
             resultSet.addElement(PrioritizedLookupElement.withPriority(元素, 1000.0))
         }
         // 前缀变长只会让候选变少，IDE 自己过滤即可。
@@ -66,9 +79,11 @@ class LeanChineseCompletionContributor : CompletionContributor() {
 
     private fun 是名字字符(c: Char) = Character.isLetterOrDigit(c) || c == '_' || c == '\''
 
-    private fun 收集(当前文件: VirtualFile, 当前文本: CharSequence): Set<Lean中文名> {
+    private fun 收集(当前文件: VirtualFile, 当前文本: CharSequence, 根目录: VirtualFile?, 允许裸写: Boolean): Set<Lean中文名> {
         val 全部 = LinkedHashSet(提取Lean中文名(当前文本))
-        val 根目录 = 找项目根目录(当前文件) ?: return 全部
+        if (根目录 == null) return 全部
+        val 裸写名 = LinkedHashSet<String>()
+        if (允许裸写) 裸写名 += 提取Lean裸写名(当前文本)
         val 看过 = hashSetOf(当前文件.path)
         val 待处理 = ArrayDeque(提取Lean本地导入(当前文本))
         while (待处理.isNotEmpty()) {
@@ -78,8 +93,12 @@ class LeanChineseCompletionContributor : CompletionContributor() {
             if (!看过.add(f.path)) continue
             val 项 = 读取(f)
             全部 += 项.名字
+            if (允许裸写) 裸写名 += 项.裸写名
             待处理 += 项.导入
         }
+        // 用到中文策略的地方看起来也像裸写的名字，要排除
+        val 登记的词 = 全部.filterNot { it.是标识符 }.mapTo(hashSetOf()) { it.文本 }
+        裸写名.filterNot { it in 登记的词 }.mapTo(全部) { Lean中文名(it, true) }
         return 全部
     }
 
@@ -98,6 +117,6 @@ class LeanChineseCompletionContributor : CompletionContributor() {
         val 时间戳 = 文档?.modificationStamp ?: f.modificationStamp
         缓存[f.path]?.let { if (it.时间戳 == 时间戳) return it }
         val 文本 = 文档?.charsSequence ?: VfsUtilCore.loadText(f)
-        return 缓存项(时间戳, 提取Lean中文名(文本), 提取Lean本地导入(文本)).also { 缓存[f.path] = it }
+        return 缓存项(时间戳, 提取Lean中文名(文本), 提取Lean裸写名(文本), 提取Lean本地导入(文本)).also { 缓存[f.path] = it }
     }
 }

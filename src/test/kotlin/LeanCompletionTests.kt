@@ -1,6 +1,10 @@
 import com.github.tuchg.nonasciicodecompletionhelper.utils.提取Lean中文名
+import com.github.tuchg.nonasciicodecompletionhelper.utils.Lean工具链
+import com.github.tuchg.nonasciicodecompletionhelper.utils.可以裸写
+import com.github.tuchg.nonasciicodecompletionhelper.utils.提取Lean裸写名
 import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import java.nio.file.Files
 
 class LeanCompletionTests : BasePlatformTestCase() {
     private val 源码 = "theorem «误差为正» : 1 = 1 := rfl\ntheorem «取整不变小» : 1 = 1 := rfl\nexample := "
@@ -69,5 +73,54 @@ class LeanCompletionTests : BasePlatformTestCase() {
     fun `test 注释里的名字不算`() {
         val 名 = 提取Lean中文名("/-- 见 «说明» -/\n-- «旧名»\ndef «新名» := 1\nnotation a \" 收敛到 \" A => c a A\ndef s := \"你好\"").map { it.文本 }
         assertEquals(listOf("新名", "收敛到"), 名)
+    }
+
+    private fun 使用工具链(改版: Boolean, 测试: () -> Unit) {
+        val elan = Files.createTempDirectory("elan")
+        val 源文件 = elan.resolve("toolchains/leanprover--lean4---v4.37.1/src/lean/Init/Meta/Defs.lean")
+        Files.createDirectories(源文件.parent)
+        Files.writeString(源文件, if (改版) "(0x4e00 ≤ c.val) -- CJK Unified Ideographs" else "-- Latin Extended-A")
+        val 原来 = Lean工具链.elan目录
+        Lean工具链.elan目录 = { elan }
+        try {
+            myFixture.addFileToProject("lean-toolchain", "leanprover/lean4:v4.37.1\n")
+            测试()
+        } finally {
+            Lean工具链.elan目录 = 原来
+            elan.toFile().deleteRecursively()
+        }
+    }
+
+    fun `test 改版工具链不加引号`() = 使用工具链(true) {
+        assertEquals("误差为正", 补全("wcwz").second)
+    }
+
+    fun `test 官方工具链仍加引号`() = 使用工具链(false) {
+        assertEquals("«误差为正»", 补全("wcwz").second)
+    }
+
+    fun `test 改版工具链能补全裸写的名字`() = 使用工具链(true) {
+        myFixture.addFileToProject("Calculus/Dict.lean", "theorem 误差为正 (甲 : Nat) : 甲 = 甲 := rfl\n")
+        assertEquals("误差为正", 补全("wcwz", "import Calculus.Dict\nexample := ").second)
+    }
+
+    fun `test 改版工具链里带空格或与策略同名仍加引号`() = 使用工具链(true) {
+        assertEquals("«误差 为正»", 补全("wc", "theorem «误差 为正» : 1 = 1 := rfl\nexample := ").second)
+        myFixture.configureByText("D.lean", "syntax \"化简\" : zhWord\ntheorem «化简» : 1 = 1 := by 化简\nexample := hj<caret>")
+        val 名 = myFixture.completeBasic().map { it.lookupString }
+        assertEquals(名.toString(), setOf("化简", "«化简»"), 名.filter { it.contains("化简") }.toSet())
+    }
+
+    fun `test 改版工具链里已有左引号时照旧补右引号`() = 使用工具链(true) {
+        assertEquals("«误差为正»", 补全("wc", 源码 + "«").let { "«" + it.second })
+    }
+
+    fun `test 裸写名的提取`() {
+        val 源码 = "-- 旧名\ndef 收敛到.复制 (h₁甲 : Nat) := \"你好 \\\" 世界\"\n#check '字'\n#check «带 空格»\ndef abc := 甲₁"
+        assertEquals(setOf("收敛到", "复制", "甲₁"), 提取Lean裸写名(源码).filterNot { it.startsWith("h") }.toSet())
+        assertTrue(可以裸写("ε取一半'"))
+        assertFalse(可以裸写("恒常数列 5"))
+        assertFalse(可以裸写("1号"))
+        assertFalse(可以裸写("人々"))
     }
 }
